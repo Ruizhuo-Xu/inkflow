@@ -6,7 +6,7 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"
   />
-  <title>Inkflow · 字数统计</title>
+  <title>Inkflow · 字数与句长</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -47,7 +47,7 @@
       font-variant-numeric: tabular-nums;
     }
     main {
-      max-width: 760px;
+      max-width: 1180px;
       margin: auto;
     }
     header,
@@ -171,7 +171,7 @@
       border: 0;
       outline: 0;
       width: 100%;
-      height: clamp(210px, 37vh, 440px);
+      height: clamp(300px, 44vh, 560px);
       background: transparent;
       line-height: 1.95;
       font-size: 17px;
@@ -179,9 +179,6 @@
     }
     textarea::placeholder {
       color: var(--dim);
-    }
-    textarea::selection {
-      background: var(--tint);
     }
     .row {
       border-top: 1px solid var(--line);
@@ -194,7 +191,159 @@
     footer {
       padding: 14px 3px;
     }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr);
+      gap: 18px;
+    }
+    .workspace > section {
+      min-width: 0;
+      padding: clamp(18px, 2.35vw, 30px);
+    }
+    textarea::selection {
+      background: var(--green);
+      color: var(--paper);
+    }
+    .analysis {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .analysis h2 {
+      font-size: 17px;
+      margin: 0;
+    }
+    .summary {
+      display: flex;
+      gap: 24px;
+    }
+    .summary span {
+      display: block;
+      font-size: 22px;
+      font-weight: 550;
+      color: var(--ink);
+    }
+    .summary #longCount {
+      color: var(--warn);
+    }
+    .filters {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #threshold {
+      width: 63px;
+      padding: 4px 0;
+      margin: 0 2px;
+    }
+    #filter {
+      background: transparent;
+      color: var(--dim);
+      border: 1px solid var(--line);
+      font-size: 13px;
+      padding: 4px 10px;
+    }
+    #filter[aria-pressed="true"] {
+      color: var(--green);
+      background: var(--tint);
+      border-color: var(--green);
+    }
+    #sentences {
+      flex: 1 1 0;
+      min-height: 180px;
+      overflow-y: auto;
+      border-block: 1px solid var(--line);
+      scrollbar-width: thin;
+    }
+    #sentences:has(.empty) {
+      display: grid;
+      place-items: center;
+    }
+    .empty {
+      text-align: center;
+      color: var(--dim);
+      font-size: 14px;
+    }
+    .sentence {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 2.4em minmax(0, 1fr) auto;
+      align-items: baseline;
+      gap: 8px;
+      color: var(--ink);
+      text-align: left;
+      background: transparent;
+      padding: 11px 6px;
+      border-radius: 6px;
+    }
+    .sentence:focus-visible {
+      outline-offset: -2px;
+    }
+    .sentence:hover,
+    .sentence[aria-current] {
+      background: var(--tint);
+    }
+    .sentence .sample {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sentence .length {
+      font-size: 13px;
+      color: var(--green);
+      font-weight: 600;
+    }
+    .sentence.long .length {
+      color: var(--warn);
+    }
+    .sentence .meter {
+      display: block;
+      height: 3px;
+      background: var(--line);
+      border-radius: 3px;
+      margin-top: 6px;
+    }
+    .meter i {
+      display: block;
+      height: 100%;
+      background: var(--green);
+      border-radius: inherit;
+      opacity: 0.72;
+    }
+    .long .meter i {
+      background: var(--warn);
+      opacity: 1;
+    }
+    #more {
+      display: block;
+      margin: 10px auto;
+    }
+    @media (max-width: 925px) {
+      main {
+        max-width: 760px;
+      }
+      .workspace {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      #sentences {
+        flex: auto;
+        min-height: 0;
+        max-height: 320px;
+      }
+      .empty {
+        padding: 22px 0;
+      }
+      textarea {
+        height: clamp(190px, 32vh, 320px);
+      }
+    }
     @media (max-width: 500px) {
+      .summary {
+        gap: 10px;
+        justify-content: space-between;
+      }
       aside {
         gap: 14px;
       }
@@ -230,10 +379,10 @@
             d="M15 4H6a3 3 0 0 0-3 3v13a3 3 0 0 0 3 3h13a3 3 0 0 0 3-3v-9M20 2l4 4-11 11-5 1 1-5zM17 5l4 4"
           />
         </svg>
-        Inkflow · 字数统计
+        Inkflow · 字数与句长
       </h1>
       <label>
-        上限
+        字数上限
         <input
           id="limit"
           type="number"
@@ -246,45 +395,86 @@
         字
       </label>
     </header>
-    <section>
-      <div class="intro" aria-live="polite">
-        <div class="primary">
-          <span id="mode">练习字数</span>
-          <strong id="total">0</strong>
-        </div>
-        <aside>
-          <div>
-            <small>纯汉字</small>
-            <b id="han">0</b>
+    <div class="workspace">
+      <section aria-label="字数统计">
+        <div class="intro" aria-live="polite">
+          <div class="primary">
+            <span id="mode">练习字数</span>
+            <strong id="total">0</strong>
           </div>
-          <div>
-            <small>非空白字符</small>
-            <b id="visible">0</b>
-          </div>
-        </aside>
-      </div>
-      <div class="track"><i id="bar"></i></div>
-      <div id="status"></div>
-      <textarea
-        id="text"
-        aria-label="练习正文"
-        autofocus
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="按 ⌘V 粘贴飞书正文，立即查看字数。"
-      ></textarea>
-      <div class="row">
-        <div class="hint" id="hint">选中一段，可单独统计</div>
-        <div class="tools" style="margin: 0">
-          <button id="all">全选</button>
-          <button id="clear">清空</button>
+          <aside>
+            <div>
+              <small>纯汉字</small>
+              <b id="han">0</b>
+            </div>
+            <div>
+              <small>非空白字符</small>
+              <b id="visible">0</b>
+            </div>
+          </aside>
         </div>
-      </div>
-    </section>
+        <div class="track"><i id="bar"></i></div>
+        <div id="status"></div>
+        <textarea
+          id="text"
+          aria-label="练习正文"
+          autofocus
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="按 ⌘V 粘贴飞书正文，立即查看字数。"
+        ></textarea>
+        <div class="row">
+          <div class="hint" id="hint">选中一段，可单独统计</div>
+          <div class="tools" style="margin: 0">
+            <button id="all">全选</button>
+            <button id="clear">清空</button>
+          </div>
+        </div>
+      </section>
+      <section class="analysis" aria-labelledby="analysis-title">
+        <h2 id="analysis-title">全文逐句分析</h2>
+        <div class="summary">
+          <small>
+            总句数
+            <span id="sentenceCount">0</span>
+          </small>
+          <small>
+            平均句长
+            <span id="average">0</span>
+          </small>
+          <small>
+            最长句
+            <span id="longest">0</span>
+          </small>
+          <small>
+            长句数
+            <span id="longCount">0</span>
+          </small>
+        </div>
+        <div class="filters">
+          <label>
+            满
+            <input
+              id="threshold"
+              type="number"
+              min="1"
+              step="1"
+              value="30"
+              placeholder="30"
+              aria-label="长句提醒字数"
+            />
+            字提醒
+          </label>
+          <button id="filter" aria-pressed="false">只看长句</button>
+        </div>
+        <div id="sentences" role="group" aria-label="点击句子定位原文"></div>
+        <small>点一句可在原文中选中它。长句值得回读，是否拆开由你决定。</small>
+      </section>
+    </div>
     <footer>
       汉字每个计 1 字，英文单词、数字各按组计，标点不计入练习字数。
       <br />
-      离线统计 · 不保存正文 · 清空上限可取消字数限制
+      句末标点、省略号和换行用于分句。清空字数上限可取消限制。离线统计，不保存正文。
     </footer>
   </main>
   <script id="counter">
@@ -310,28 +500,204 @@
       var groups = text.match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*|[0-9]+(?:[.,][0-9]+)*/g) || [];
       return { han: han, practice: han + groups.length, visible: visible };
     }
+
+    function analyzeSentences(text) {
+      const sentences = [];
+      let cursor = 0,
+        sum = 0,
+        longest = 0;
+      // Keep UTF-16 offsets in the original text for textarea.setSelectionRange.
+      function add(end) {
+        const part = text.slice(cursor, end);
+        cursor = end;
+        const body = part.trim();
+        if (!body) return;
+        const length = countText(body).practice;
+        if (!length) return;
+        const start = end - part.trimStart().length;
+        sentences.push({ start, end: start + body.length, length });
+        sum += length;
+        longest = Math.max(longest, length);
+      }
+
+      // Group emphatic punctuation and closing quotes. Keep decimal points intact.
+      const boundary = /[\r\n\u2028\u2029]+|[。！？!?…．.]+[”’」』）】》〉"'\])〕]*/gu;
+      for (const match of text.matchAll(boundary)) {
+        const i = match.index;
+        if (match[0] === "." && /[0-9]/.test(text[i - 1]) && /[0-9]/.test(text[i + 1])) continue;
+        add(i + match[0].length);
+      }
+      add(text.length);
+      return { sentences, longest, average: sentences.length ? sum / sentences.length : 0 };
+    }
   </script>
   <script>
     const el = (id) => document.getElementById(id),
       box = el("text"),
       limit = el("limit");
-    let backup = null;
+    const list = el("sentences"),
+      threshold = el("threshold"),
+      filter = el("filter");
+    let backup = null,
+      analyzedText,
+      analysis,
+      totals;
+    let longOnly = false;
+
+    // Measure the target line using the same font, wrapping and usable width.
+    // setSelectionRange alone doesn't scroll a textarea consistently across browsers.
+    function locate(index) {
+      const { start, end } = analysis.sentences[index];
+      const mirror = document.createElement("div");
+      const style = getComputedStyle(box);
+      for (const prop of [
+        "font",
+        "lineHeight",
+        "letterSpacing",
+        "whiteSpace",
+        "overflowWrap",
+        "wordBreak",
+        "tabSize",
+        "padding",
+      ]) {
+        mirror.style[prop] = style[prop];
+      }
+      Object.assign(mirror.style, {
+        position: "fixed",
+        top: "0",
+        left: "0",
+        visibility: "hidden",
+        width: box.clientWidth + "px",
+      });
+      const marker = document.createElement("span");
+      marker.textContent = analyzedText.slice(start, end);
+      mirror.append(analyzedText.slice(0, start), marker);
+      document.body.append(mirror);
+      const top = marker.offsetTop;
+      mirror.remove();
+      box.focus({ preventScroll: true });
+      box.setSelectionRange(start, end);
+      box.scrollTop = Math.max(0, top - box.clientHeight / 3);
+      box.scrollIntoView({ block: "nearest" });
+      update();
+    }
+
+    function renderSentences() {
+      const { sentences, longest, average } = analysis;
+      const n = threshold.valueAsNumber;
+      const cutoff = Number.isSafeInteger(n) && n > 0 ? n : 30;
+      const rows = [];
+      let longCount = 0;
+      sentences.forEach(({ length }, index) => {
+        if (length >= cutoff) longCount++;
+        if (!longOnly || length >= cutoff) rows.push(index);
+      });
+      el("sentenceCount").textContent = sentences.length;
+      el("average").textContent = sentences.length ? average.toFixed(1) : "0";
+      el("longest").textContent = longest;
+      el("longCount").textContent = longCount;
+      filter.setAttribute("aria-pressed", String(longOnly));
+      list.replaceChildren();
+      list.scrollTop = 0;
+      if (!rows.length) {
+        const tip = document.createElement("p");
+        tip.className = "empty";
+        tip.textContent = sentences.length
+          ? "没有达到 " + cutoff + " 字的句子"
+          : "输入正文后，这里会列出每句话的字数";
+        list.append(tip);
+        return;
+      }
+
+      // Render in batches so a pasted chapter does not create thousands of nodes.
+      let shown = 0;
+      const more = document.createElement("button");
+      more.id = "more";
+      function appendPage() {
+        more.remove();
+        const stop = Math.min(shown + 60, rows.length);
+        const fragment = document.createDocumentFragment();
+        while (shown < stop) {
+          const i = rows[shown++];
+          const { start, end, length } = sentences[i];
+          const isLong = length >= cutoff;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = isLong ? "sentence long" : "sentence";
+          button.dataset.index = i;
+          const number = document.createElement("small");
+          number.textContent = String(i + 1).padStart(2, "0");
+          const sample = document.createElement("span");
+          sample.className = "sample";
+          sample.textContent = analyzedText.slice(start, end);
+          const meter = document.createElement("span");
+          meter.className = "meter";
+          const fill = document.createElement("i");
+          fill.style.width = (length / longest) * 100 + "%";
+          meter.append(fill);
+          sample.append(meter);
+          const count = document.createElement("span");
+          count.className = "length";
+          count.textContent = (isLong ? "长句 · " : "") + length + " 字";
+          button.append(number, sample, count);
+          button.addEventListener("click", () => locate(i));
+          fragment.append(button);
+        }
+        list.append(fragment);
+        if (shown < rows.length) {
+          more.textContent = "显示更多（剩 " + (rows.length - shown) + " 句）";
+          list.append(more);
+        }
+        markSelection();
+      }
+      more.onclick = appendPage;
+      appendPage();
+    }
+
+    function markSelection() {
+      list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+      if (box.selectionStart === box.selectionEnd) return;
+      const i = analysis.sentences.findIndex(
+        ({ start, end }) => start === box.selectionStart && end === box.selectionEnd,
+      );
+      if (i >= 0)
+        list.querySelector('[data-index="' + i + '"]')?.setAttribute("aria-current", "true");
+    }
+    threshold.oninput = renderSentences;
+    threshold.onblur = () => {
+      // Input already rendered the list. Replacing rows during blur swallows
+      // the click when moving directly from the number field to a sentence.
+      if (
+        !threshold.value ||
+        !threshold.validity.valid ||
+        !Number.isSafeInteger(threshold.valueAsNumber)
+      )
+        threshold.value = 30;
+    };
+    filter.onclick = () => {
+      longOnly = !longOnly;
+      renderSentences();
+    };
     function update() {
       const a = box.selectionStart,
         b = box.selectionEnd,
         sel = a !== b,
         all = box.value;
-      const c = countText(sel ? all.slice(a, b) : all),
+      if (all !== analyzedText) {
+        analyzedText = all;
+        totals = countText(all);
+        analysis = analyzeSentences(all);
+        renderSentences();
+      } else markSelection();
+      const c = sel ? countText(all.slice(a, b)) : totals,
         max = limit.valueAsNumber;
       el("mode").textContent = sel ? "选中字数" : "练习字数";
       el("total").textContent = c.practice;
       el("han").textContent = c.han;
       el("visible").textContent = c.visible;
-      el("hint").textContent = sel
-        ? "全文共 " + countText(all).practice + " 字"
-        : "选中一段，可单独统计";
+      el("hint").textContent = sel ? "全文共 " + totals.practice + " 字" : "选中一段，可单独统计";
       const valid = Number.isSafeInteger(max) && max > 0,
-        delta = max - c.practice;
+        delta = max - totals.practice;
       el("status").textContent = !valid
         ? "不限字数"
         : delta === 0
@@ -339,7 +705,8 @@
           : delta > 0
             ? "还可写 " + delta + " 字"
             : "超出 " + -delta + " 字";
-      el("bar").style.width = (valid ? Math.min(100, (c.practice / max) * 100) : 0) + "%";
+      if (sel && valid) el("status").textContent = "全文 · " + el("status").textContent;
+      el("bar").style.width = (valid ? Math.min(100, (totals.practice / max) * 100) : 0) + "%";
       for (const k of ["bar", "status"]) el(k).classList.toggle("over", valid && delta < 0);
       el("all").disabled = !all;
       el("clear").disabled = !all && !backup;
