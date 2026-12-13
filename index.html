@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"
+  />
+  <title>写作字数统计</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #fffefa;
+      --bg: #f3f2ec;
+      --ink: #212f2d;
+      --dim: #616c67;
+      --line: #dedfd6;
+      --green: #146452;
+      --tint: #e1efe8;
+      --warn: #b44225;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #202826;
+        --bg: #141a19;
+        --ink: #f2f4ed;
+        --dim: #a6b4b0;
+        --line: #3f4b48;
+        --green: #8adac0;
+        --tint: #24453b;
+        --warn: #ff9f84;
+      }
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        15px/1.6 -apple-system,
+        BlinkMacSystemFont,
+        "PingFang SC",
+        sans-serif;
+      margin: 0;
+      padding: clamp(12px, 4vw, 56px) 16px;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 760px;
+      margin: auto;
+    }
+    header,
+    .row,
+    .tools,
+    .intro {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      margin-bottom: 24px;
+    }
+    h1 {
+      font-size: 21px;
+      letter-spacing: 0.04em;
+      margin: 0;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    svg {
+      color: var(--green);
+    }
+    button,
+    input,
+    textarea {
+      color: inherit;
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+      border: 0;
+      border-radius: 8px;
+      background: var(--tint);
+      color: var(--green);
+      padding: 6px 13px;
+      font-size: 14px;
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    button:hover:enabled {
+      filter: brightness(0.94);
+    }
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--green);
+    }
+    input {
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 8px;
+      padding: 5px;
+      width: 84px;
+      text-align: center;
+      margin: 0 5px;
+    }
+    section {
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 18px;
+      padding: clamp(17px, 4vw, 32px);
+      box-shadow: 0 8px 24px #172b2407;
+    }
+    small,
+    label,
+    footer,
+    .hint {
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .primary {
+      color: var(--green);
+    }
+    strong {
+      font-size: clamp(46px, 8vw, 64px);
+      line-height: 1.15;
+      letter-spacing: -0.04em;
+      display: block;
+    }
+    aside {
+      display: flex;
+      gap: 28px;
+    }
+    aside b {
+      font-size: 24px;
+      font-weight: 550;
+      display: block;
+    }
+    #status {
+      font-weight: 550;
+      font-size: 14px;
+      color: var(--green);
+    }
+    #status.over {
+      color: var(--warn);
+    }
+    .track {
+      height: 5px;
+      background: var(--line);
+      overflow: hidden;
+      border-radius: 4px;
+      margin: 20px 0 10px;
+    }
+    #bar {
+      display: block;
+      background: var(--green);
+      height: 100%;
+      transition: width 0.18s;
+    }
+    #bar.over {
+      background: var(--warn);
+    }
+    textarea {
+      display: block;
+      padding: 14px 0;
+      border: 0;
+      outline: 0;
+      width: 100%;
+      height: clamp(210px, 37vh, 440px);
+      background: transparent;
+      line-height: 1.95;
+      font-size: 17px;
+      resize: vertical;
+    }
+    textarea::placeholder {
+      color: var(--dim);
+    }
+    textarea::selection {
+      background: var(--tint);
+    }
+    .row {
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+      margin-top: 8px;
+    }
+    .tools {
+      margin-top: 14px;
+    }
+    footer {
+      padding: 14px 3px;
+    }
+    @media (max-width: 500px) {
+      aside {
+        gap: 14px;
+      }
+      aside b {
+        font-size: 20px;
+      }
+      header {
+        margin-bottom: 14px;
+      }
+      .tools {
+        gap: 8px;
+      }
+      .intro {
+        gap: 6px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 26 26"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M15 4H6a3 3 0 0 0-3 3v13a3 3 0 0 0 3 3h13a3 3 0 0 0 3-3v-9M20 2l4 4-11 11-5 1 1-5zM17 5l4 4"
+          />
+        </svg>
+        写作字数统计
+      </h1>
+      <label>
+        上限
+        <input
+          id="limit"
+          type="number"
+          min="1"
+          step="1"
+          value="150"
+          placeholder="不限"
+          aria-label="字数上限，清空则不限"
+        />
+        字
+      </label>
+    </header>
+    <section>
+      <div class="intro" aria-live="polite">
+        <div class="primary">
+          <span id="mode">练习字数</span>
+          <strong id="total">0</strong>
+        </div>
+        <aside>
+          <div>
+            <small>纯汉字</small>
+            <b id="han">0</b>
+          </div>
+          <div>
+            <small>非空白字符</small>
+            <b id="visible">0</b>
+          </div>
+        </aside>
+      </div>
+      <div class="track"><i id="bar"></i></div>
+      <div id="status"></div>
+      <textarea
+        id="text"
+        aria-label="练习正文"
+        autofocus
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="按 ⌘V 粘贴飞书正文，立即查看字数。"
+      ></textarea>
+      <div class="row">
+        <div class="hint" id="hint">选中一段，可单独统计</div>
+        <div class="tools" style="margin: 0">
+          <button id="all">全选</button>
+          <button id="clear">清空</button>
+        </div>
+      </div>
+    </section>
+    <footer>
+      汉字每个计 1 字，英文单词、数字各按组计，标点不计入练习字数。
+      <br />
+      离线统计 · 不保存正文 · 清空上限可取消字数限制
+    </footer>
+  </main>
+  <script id="counter">
+    function countText(text) {
+      var han = 0,
+        visible = 0;
+      for (var i = 0; i < text.length; i++) {
+        var c = text.codePointAt(i);
+        if (c > 0xffff) i++;
+        if (
+          c === 0x3007 ||
+          (c >= 0x3400 && c <= 0x4dbf) ||
+          (c >= 0x4e00 && c <= 0x9fff) ||
+          (c >= 0xf900 && c <= 0xfaff) ||
+          (c >= 0x20000 && c <= 0x2a6df) ||
+          (c >= 0x2a700 && c <= 0x2ee5f) ||
+          (c >= 0x2f800 && c <= 0x2fa1f) ||
+          (c >= 0x30000 && c <= 0x3347f)
+        )
+          han++;
+        if (c > 0xffff || !/[\s\u001c-\u001f\u0085]/.test(String.fromCharCode(c))) visible++;
+      }
+      var groups = text.match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*|[0-9]+(?:[.,][0-9]+)*/g) || [];
+      return { han: han, practice: han + groups.length, visible: visible };
+    }
+  </script>
+  <script>
+    const el = (id) => document.getElementById(id),
+      box = el("text"),
+      limit = el("limit");
+    let backup = null;
+    function update() {
+      const a = box.selectionStart,
+        b = box.selectionEnd,
+        sel = a !== b,
+        all = box.value;
+      const c = countText(sel ? all.slice(a, b) : all),
+        max = limit.valueAsNumber;
+      el("mode").textContent = sel ? "选中字数" : "练习字数";
+      el("total").textContent = c.practice;
+      el("han").textContent = c.han;
+      el("visible").textContent = c.visible;
+      el("hint").textContent = sel
+        ? "全文共 " + countText(all).practice + " 字"
+        : "选中一段，可单独统计";
+      const valid = Number.isSafeInteger(max) && max > 0,
+        delta = max - c.practice;
+      el("status").textContent = !valid
+        ? "不限字数"
+        : delta === 0
+          ? "正好达到上限"
+          : delta > 0
+            ? "还可写 " + delta + " 字"
+            : "超出 " + -delta + " 字";
+      el("bar").style.width = (valid ? Math.min(100, (c.practice / max) * 100) : 0) + "%";
+      for (const k of ["bar", "status"]) el(k).classList.toggle("over", valid && delta < 0);
+      el("all").disabled = !all;
+      el("clear").disabled = !all && !backup;
+      el("clear").textContent = backup ? "撤销清空" : "清空";
+    }
+    box.oninput = () => {
+      backup = null;
+      update();
+    };
+    limit.oninput = update;
+    box.onselect = update;
+    document.addEventListener("selectionchange", update);
+    box.onkeyup = box.onmouseup = update;
+    el("all").onclick = () => {
+      box.focus();
+      box.select();
+      update();
+    };
+    el("clear").onclick = () => {
+      if (backup) {
+        box.value = backup;
+        backup = null;
+      } else {
+        backup = box.value;
+        box.value = "";
+      }
+      box.focus();
+      update();
+    };
+    update();
+  </script>
+</html>
