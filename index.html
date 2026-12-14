@@ -6,7 +6,7 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"
   />
-  <title>Inkflow · 字数与句长</title>
+  <title>Inkflow · 中文写作工具箱</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -360,6 +360,161 @@
         gap: 6px;
       }
     }
+    [hidden] {
+      display: none !important;
+    }
+    .switcher {
+      display: flex;
+      gap: 3px;
+      padding: 4px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 12px;
+    }
+    .switcher button {
+      background: transparent;
+      color: var(--dim);
+      font-weight: 550;
+    }
+    .switcher [aria-pressed="true"] {
+      background: var(--green);
+      color: var(--paper);
+    }
+    #limitBox, #privacy {
+      margin-left: auto;
+    }
+    header {
+      justify-content: flex-start;
+      gap: 16px;
+    }
+    .drafts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    #comparison section {
+      padding: clamp(16px, 2vw, 26px);
+    }
+    #comparison h2 {
+      font-size: 17px;
+      margin: 0;
+    }
+    .draft label {
+      font: inherit;
+      color: inherit;
+    }
+    .draft:focus-within {
+      border-color: var(--green);
+    }
+    .draft textarea {
+      height: clamp(134px, 21vh, 300px);
+      margin-block: 10px;
+      border-block: 1px solid var(--line);
+    }
+    .draft .tools, .review .tools {
+      margin: 0;
+      gap: 6px;
+    }
+    .draft .tools button, .review button {
+      font-size: 13px;
+      padding: 4px 10px;
+    }
+    .draft-count {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--green);
+    }
+    .lengths {
+      margin-top: 10px;
+      display: flex;
+      gap: 6px;
+      align-items: baseline;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: thin;
+    }
+    .lengths button {
+      min-width: 32px;
+      padding: 3px 8px;
+      font-size: 13px;
+    }
+    .lengths button:focus-visible {
+      outline-offset: -2px;
+    }
+    .review {
+      margin-top: 16px;
+    }
+    .legend {
+      display: flex;
+      gap: 10px;
+      margin-left: auto;
+    }
+    .added, .removed, .replaced {
+      border-radius: 4px;
+      padding-block: 2px;
+      color: var(--green);
+      background: var(--tint);
+    }
+    .added {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .removed {
+      color: var(--warn);
+      background: #fbe6df;
+      text-decoration: line-through;
+    }
+    .replaced {
+      background: #faebc4;
+      color: #794e0e;
+    }
+    @media (prefers-color-scheme: dark) {
+      .removed { background: #532e28; }
+      .replaced { background: #514324; color: #ffda89; }
+    }
+    .legend span {
+      padding: 2px 6px;
+    }
+    #changes {
+      margin-top: 14px;
+      border-top: 1px solid var(--line);
+      padding: 14px 0 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 2.1;
+      max-height: 46vh;
+      overflow-y: auto;
+      font-size: 17px;
+    }
+    #changes.empty {
+      padding: 32px 0 18px;
+      font-size: 14px;
+    }
+    #changes .current {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    .replaced del {
+      opacity: 0.8;
+    }
+    .replaced ins {
+      text-decoration: none;
+      font-weight: 600;
+    }
+    @media (max-width: 740px) {
+      .drafts {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      header { gap: 10px; }
+      .draft textarea { height: 104px; padding: 6px 0; }
+      .legend { margin-left: 0; }
+      #privacy { display: none; }
+    }
+    @media (max-width: 540px) {
+      header h1 { width: 100%; }
+      .switcher button { padding: 5px 9px; font-size: 13px; }
+      #limit { width: 60px; margin: 0; }
+    }
   </style>
   <main>
     <header>
@@ -379,9 +534,14 @@
             d="M15 4H6a3 3 0 0 0-3 3v13a3 3 0 0 0 3 3h13a3 3 0 0 0 3-3v-9M20 2l4 4-11 11-5 1 1-5zM17 5l4 4"
           />
         </svg>
-        Inkflow · 字数与句长
+        Inkflow
       </h1>
-      <label>
+      <div class="switcher" role="group" aria-label="写作工具">
+        <button id="single" aria-pressed="true" aria-controls="workspace">字数与句长</button>
+        <button id="compare" aria-pressed="false" aria-controls="comparison">版本对比</button>
+      </div>
+      <small id="privacy" hidden>仅在本机对比，关闭页面后不保留稿件</small>
+      <label id="limitBox">
         字数上限
         <input
           id="limit"
@@ -395,7 +555,7 @@
         字
       </label>
     </header>
-    <div class="workspace">
+    <div id="workspace" class="workspace">
       <section aria-label="字数统计">
         <div class="intro" aria-live="polite">
           <div class="primary">
@@ -471,10 +631,48 @@
         <small>点一句可在原文中选中它。长句值得回读，是否拆开由你决定。</small>
       </section>
     </div>
+    <div id="comparison" hidden>
+      <div class="drafts"></div>
+      <template id="draftTemplate">
+        <section class="draft">
+          <div class="intro">
+            <h2><label></label></h2>
+            <div class="tools">
+              <button class="import">从正文载入</button>
+              <button class="reset">清空</button>
+            </div>
+          </div>
+          <textarea autocomplete="off" spellcheck="false"></textarea>
+          <div class="intro">
+            <span class="draft-count"></span>
+            <small class="stats"></small>
+          </div>
+          <div class="lengths"></div>
+        </section>
+      </template>
+      <section class="review" aria-labelledby="review-title">
+        <div class="intro">
+          <h2 id="review-title">修改痕迹</h2>
+          <span id="difference" class="primary" role="status"></span>
+          <small class="legend">
+            <span class="removed">删除</span>
+            <span class="added">新增</span>
+            <span class="replaced">替换 · <del>旧</del> → 新</span>
+          </small>
+          <div class="tools" id="navigation" hidden>
+            <button id="previous" aria-label="上一处修改">↑</button>
+            <small id="position"></small>
+            <button id="next" aria-label="下一处修改">↓</button>
+          </div>
+        </div>
+        <div id="changes"></div>
+        <small id="coarse" hidden>改动范围较大，未对齐的部分已合并显示。</small>
+      </section>
+    </div>
     <footer>
       汉字每个计 1 字，英文单词、数字各按组计，标点不计入练习字数。
       <br />
-      句末标点、省略号和换行用于分句。清空字数上限可取消限制。离线统计，不保存正文。
+      句末标点、省略号和换行用于分句。离线统计，不保存正文。
     </footer>
   </main>
   <script id="counter">
@@ -530,6 +728,86 @@
       add(text.length);
       return { sentences, longest, average: sentences.length ? sum / sentences.length : 0 };
     }
+
+    // Walk Myers diagonals by edit distance. Each row stores the furthest
+    // matched x for k = -d, -d+2, ..., d. Bound the trace for unrelated drafts.
+    function matchingRuns(a, b) {
+      const cap = 1200;
+      if (Math.abs(a.length - b.length) > cap) return null;
+      const trace = [];
+      function previousIndex(row, i) {
+        return i === 0 || (i < row.length && row[i] > row[i - 1]) ? i : i - 1;
+      }
+      for (let d = 0; d <= Math.min(cap, a.length + b.length); d++) {
+        const row = new Int32Array(d + 1);
+        for (let i = 0; i <= d; i++) {
+          const j = d ? previousIndex(trace[d - 1], i) : 0;
+          let x = d ? trace[d - 1][j] + (i - j) : 0;
+          let y = x - (2 * i - d);
+          while (x < a.length && y < b.length && a[x] === b[y]) {
+            x++;
+            y++;
+          }
+          row[i] = x;
+          if (x !== a.length || y !== b.length) continue;
+          const runs = [];
+          for (let step = d; step > 0; step--) {
+            const prev = trace[step - 1];
+            const p = previousIndex(prev, i);
+            const start = prev[p] + (i - p);
+            const length = x - start;
+            if (length) runs.push({ x: start, y: y - length, length });
+            x = prev[p];
+            y = x - (2 * p - (step - 1));
+            i = p;
+          }
+          if (x) runs.push({ x: 0, y: 0, length: x });
+          return runs.reverse();
+        }
+        trace.push(row);
+      }
+      return null;
+    }
+
+    function diffText(before, after) {
+      const split = (text) => {
+        if (typeof Intl.Segmenter === "function" && /[\p{M}\u200d\p{Extended_Pictographic}]/u.test(text)) {
+          const chars = new Intl.Segmenter("zh", { granularity: "grapheme" });
+          return Array.from(chars.segment(text), (item) => item.segment);
+        }
+        return Array.from(text);
+      };
+      const a = split(before), b = split(after);
+      let left = 0, endA = a.length, endB = b.length;
+      while (left < endA && a[left] === b[left]) left++;
+      while (endA > left && endB > left && a[endA - 1] === b[endB - 1]) {
+        endA--;
+        endB--;
+      }
+      const runs = left === endA || left === endB
+        ? [] : matchingRuns(a.slice(left, endA), b.slice(left, endB));
+      const parts = [];
+      function keep(value) {
+        if (value) parts.push({ type: "same", before: value, after: value });
+      }
+      let i = left, j = left;
+      function change(x, y) {
+        const old = a.slice(i, x).join(""), next = b.slice(j, y).join("");
+        if (!old && !next) return;
+        const type = !old ? "added" : !next ? "removed" : "replaced";
+        parts.push({ type, before: old, after: next });
+      }
+      keep(a.slice(0, left).join(""));
+      for (const { x, y, length } of runs || []) {
+        change(left + x, left + y);
+        i = left + x + length;
+        j = left + y + length;
+        keep(a.slice(left + x, i).join(""));
+      }
+      change(endA, endB);
+      keep(a.slice(endA).join(""));
+      return { parts, coarse: runs === null };
+    }
   </script>
   <script>
     const el = (id) => document.getElementById(id),
@@ -546,8 +824,7 @@
 
     // Measure the target line using the same font, wrapping and usable width.
     // setSelectionRange alone doesn't scroll a textarea consistently across browsers.
-    function locate(index) {
-      const { start, end } = analysis.sentences[index];
+    function locate(box, { start, end }) {
       const mirror = document.createElement("div");
       const style = getComputedStyle(box);
       for (const prop of [
@@ -570,8 +847,8 @@
         width: box.clientWidth + "px",
       });
       const marker = document.createElement("span");
-      marker.textContent = analyzedText.slice(start, end);
-      mirror.append(analyzedText.slice(0, start), marker);
+      marker.textContent = box.value.slice(start, end);
+      mirror.append(box.value.slice(0, start), marker);
       document.body.append(mirror);
       const top = marker.offsetTop;
       mirror.remove();
@@ -579,7 +856,7 @@
       box.setSelectionRange(start, end);
       box.scrollTop = Math.max(0, top - box.clientHeight / 3);
       box.scrollIntoView({ block: "nearest" });
-      update();
+      if (box === el("text")) update();
     }
 
     function renderSentences() {
@@ -640,7 +917,7 @@
           count.className = "length";
           count.textContent = (isLong ? "长句 · " : "") + length + " 字";
           button.append(number, sample, count);
-          button.addEventListener("click", () => locate(i));
+          button.addEventListener("click", () => locate(box, sentences[i]));
           fragment.append(button);
         }
         list.append(fragment);
@@ -718,7 +995,9 @@
     };
     limit.oninput = update;
     box.onselect = update;
-    document.addEventListener("selectionchange", update);
+    document.addEventListener("selectionchange", () => {
+      if (!el("workspace").hidden) update();
+    });
     box.onkeyup = box.onmouseup = update;
     el("all").onclick = () => {
       box.focus();
@@ -737,5 +1016,161 @@
       update();
     };
     update();
+
+    const changes = el("changes");
+    let marks = [], current = -1;
+
+    function navigate(step) {
+      if (!marks.length) return;
+      marks[current]?.classList.remove("current");
+      if (current < 0 && step < 0) current = 0;
+      current = (current + step + marks.length) % marks.length;
+      marks[current].classList.add("current");
+      marks[current].scrollIntoView({ block: "nearest" });
+      el("position").textContent = (current + 1) + " / " + marks.length;
+    }
+    el("previous").onclick = () => navigate(-1);
+    el("next").onclick = () => navigate(1);
+
+    function showComparison() {
+      const a = original.box.value, b = revision.box.value;
+      const delta = revision.total - original.total;
+      const net = delta === 0 ? "字数不变" : (delta > 0 ? "增加 " : "减少 ") + Math.abs(delta) + " 字";
+      const both = a.length && b.length;
+      marks = [];
+      current = -1;
+      changes.scrollTop = 0;
+      changes.classList.toggle("empty", !both || a === b);
+      el("coarse").hidden = true;
+      el("navigation").hidden = true;
+      el("difference").textContent = both ? net : "";
+      if (!both || a === b) {
+        changes.textContent = both ? "两版文字完全相同" : "填入初稿和修改稿后，这里会自动标出改动。";
+        return;
+      }
+
+      const { parts, coarse } = diffText(a, b);
+      const fragment = document.createDocumentFragment();
+      const visible = (text) =>
+        text.replace(/\n/g, "↵\n").replace(/\t/g, "⇥").replace(/ /g, "·").replace(/　/g, "□");
+      for (const { type, before, after } of parts) {
+        if (type === "same") {
+          fragment.append(before);
+          continue;
+        }
+        const mark = document.createElement("span");
+        mark.className = type;
+        if (before) {
+          const del = document.createElement("del");
+          del.textContent = visible(before);
+          mark.append(del);
+        }
+        if (type === "replaced") mark.append(" → ");
+        if (after) {
+          const ins = document.createElement("ins");
+          ins.textContent = visible(after);
+          mark.append(ins);
+        }
+        fragment.append(mark);
+        marks.push(mark);
+      }
+      changes.replaceChildren(fragment);
+      el("coarse").hidden = !coarse;
+      el("difference").textContent = marks.length + " 处改动 · " + net;
+      el("navigation").hidden = marks.length < 2;
+      el("position").textContent = "– / " + marks.length;
+      // Reveal late edits in long chapters without moving the whole page while typing.
+      const offset = marks[0].getBoundingClientRect().top - changes.getBoundingClientRect().top;
+      changes.scrollTop = Math.max(0, offset - changes.clientHeight / 3);
+    }
+
+    let pending;
+    function makeDraft(id, name) {
+      const panel = el("draftTemplate").content.firstElementChild.cloneNode(true);
+      el("comparison").querySelector(".drafts").append(panel);
+      const input = panel.querySelector("textarea"), label = panel.querySelector("label");
+      const reset = panel.querySelector(".reset"), load = panel.querySelector(".import");
+      const lengths = panel.querySelector(".lengths");
+      const draft = { box: input, total: 0 };
+      let saved = "";
+      label.textContent = name;
+      input.id = label.htmlFor = id;
+      input.placeholder = "在这里粘贴" + name + "…";
+      function refresh() {
+        const text = input.value;
+        draft.total = countText(text).practice;
+        const { sentences, average, longest } = analyzeSentences(text);
+        panel.querySelector(".draft-count").textContent = draft.total + " 字";
+        panel.querySelector(".stats").textContent =
+          sentences.length + " 句 · 平均 " + average.toFixed(1) + " 字 · 最长 " + longest + " 字";
+        load.hidden = !!text || !box.value;
+        reset.disabled = !text && !saved;
+        reset.textContent = saved ? "撤销清空" : "清空";
+        const hint = document.createElement("small");
+        hint.textContent = sentences.length ? "句长 · 点击定位" : "输入文字后查看每句字数";
+        lengths.replaceChildren(hint);
+        let shown = 0;
+        const more = document.createElement("button");
+        more.textContent = "更多";
+        function appendLengths() {
+          more.remove();
+          const stop = Math.min(shown + 100, sentences.length);
+          while (shown < stop) {
+            const s = sentences[shown++];
+            const badge = document.createElement("button");
+            badge.textContent = s.length;
+            badge.title = "第 " + shown + " 句 · " + text.slice(s.start, s.end);
+            badge.setAttribute("aria-label", "定位第 " + shown + " 句，共 " + s.length + " 字");
+            badge.onclick = () => locate(input, s);
+            lengths.append(badge);
+          }
+          if (shown < sentences.length) lengths.append(more);
+        }
+        more.onclick = appendLengths;
+        appendLengths();
+      }
+      draft.refresh = refresh;
+      input.oninput = () => {
+        saved = "";
+        refresh();
+        clearTimeout(pending);
+        pending = setTimeout(showComparison, 90);
+      };
+      reset.onclick = () => {
+        [input.value, saved] = [saved, input.value];
+        refresh();
+        showComparison();
+        input.focus();
+      };
+      load.onclick = () => {
+        input.value = box.value;
+        input.oninput();
+        input.focus();
+      };
+      return draft;
+    }
+    const original = makeDraft("original", "初稿");
+    const revision = makeDraft("revision", "修改稿");
+    let firstVisit = true;
+    function switchMode(compare) {
+      el("single").setAttribute("aria-pressed", String(!compare));
+      el("compare").setAttribute("aria-pressed", String(compare));
+      el("workspace").hidden = el("limitBox").hidden = compare;
+      el("comparison").hidden = el("privacy").hidden = !compare;
+      clearTimeout(pending);
+      if (compare) {
+        if (firstVisit) original.box.value = box.value;
+        firstVisit = false;
+        original.refresh();
+        revision.refresh();
+        showComparison();
+        (original.box.value ? revision.box : original.box).focus({ preventScroll: true });
+      } else {
+        box.focus({ preventScroll: true });
+        update();
+      }
+    }
+    el("single").onclick = () => switchMode(false);
+    el("compare").onclick = () => switchMode(true);
   </script>
 </html>

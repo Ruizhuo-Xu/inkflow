@@ -84,3 +84,73 @@ test("较长章节的句长之和与练习字数一致", () => {
     countText(text).practice,
   );
 });
+
+const diffText = runInNewContext(source[1] + "\ndiffText");
+function checkDiff(before, after) {
+  const { parts, coarse } = diffText(before, after);
+  assert.equal(parts.map((p) => p.before).join(""), before);
+  assert.equal(parts.map((p) => p.after).join(""), after);
+  for (const p of parts) {
+    assert.equal(p.before === p.after, p.type === "same");
+    assert.ok(p.before || p.after);
+  }
+  return { edits: Array.from(parts.filter((p) => p.type !== "same"), (p) => ({ ...p })), coarse };
+}
+
+test("对照空稿、完全相同、单边增删和替换", () => {
+  assert.deepEqual(checkDiff("", "").edits, []);
+  assert.deepEqual(checkDiff("夜里。", "夜里。").edits, []);
+  assert.deepEqual(checkDiff("", "风").edits, [{ type: "added", before: "", after: "风" }]);
+  assert.deepEqual(checkDiff("风", "").edits, [{ type: "removed", before: "风", after: "" }]);
+  assert.deepEqual(checkDiff("窗外下雨。", "窗外下雪。").edits, [
+    { type: "replaced", before: "雨", after: "雪" },
+  ]);
+});
+
+test("字数不变也能标出不同位置的改动", () => {
+  const a = "猫悄悄走过石桥。", b = "猫走过青石桥头。";
+  assert.equal(countText(a).practice, countText(b).practice);
+  assert.deepEqual(checkDiff(a, b).edits, [
+    { type: "removed", before: "悄悄", after: "" },
+    { type: "added", before: "", after: "青" },
+    { type: "added", before: "", after: "头" },
+  ]);
+});
+
+test("拆句保留标点和换行，句长分别计算", () => {
+  const a = "她抬头，雨停了。", b = "她抬头。\n雨停了。";
+  assert.deepEqual(checkDiff(a, b).edits, [{ type: "replaced", before: "，", after: "。\n" }]);
+  assert.equal(analyzeSentences(a).longest, 6);
+  assert.equal(analyzeSentences(b).longest, 3);
+});
+
+test("扩展汉字与组合表情完整显示", () => {
+  const a = "𠮷👩‍💻去", b = "𠮷👩‍🎨去";
+  assert.deepEqual(checkDiff(a, b).edits, [{ type: "replaced", before: "👩‍💻", after: "👩‍🎨" }]);
+});
+
+test("长文保留相同部分，超出细分预算也能还原两稿", () => {
+  const text = "晨雾散尽。".repeat(4000);
+  assert.equal(checkDiff("早" + text + "来", "晚" + text + "去").edits.length, 2);
+  const large = checkDiff(text + "甲".repeat(900) + text, text + "乙".repeat(900) + text);
+  assert.ok(large.coarse);
+  assert.equal(large.edits[0].before.length, 900);
+});
+
+test("短文本的所有增删组合都能还原，重复字优先保留最长公共子序列", () => {
+  const strings = [""];
+  for (let i = 0; i < 4; i++) {
+    for (const s of strings.filter((t) => t.length === i)) strings.push(s + "甲", s + "乙");
+  }
+  function cost(a, b) {
+    if (!a || !b) return a.length + b.length;
+    if (a[0] === b[0]) return cost(a.slice(1), b.slice(1));
+    return 1 + Math.min(cost(a.slice(1), b), cost(a, b.slice(1)));
+  }
+  for (const a of strings) {
+    for (const b of strings) {
+      const { edits } = checkDiff(a, b);
+      assert.equal(edits.reduce((n, p) => n + p.before.length + p.after.length, 0), cost(a, b));
+    }
+  }
+});
