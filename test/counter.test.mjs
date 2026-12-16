@@ -154,3 +154,39 @@ test("短文本的所有增删组合都能还原，重复字优先保留最长�
     }
   }
 });
+
+const checkParticles = runInNewContext(source[1] + "\ncheckParticles");
+for (const [label, original, corrected] of [
+  ["名词", "美丽地花朵，我得书包，可爱地小猫，轻轻地脚步声。", "美丽的花朵，我的书包，可爱的小猫，轻轻的脚步声。"],
+  ["动作", "她小心翼翼的推开门，慢慢得走进来。", "她小心翼翼地推开门，慢慢地走进来。"],
+  ["程度和结果", "跑的很快。写地很认真，笑的合不拢嘴。", "跑得很快。写得很认真，笑得合不拢嘴。"],
+  ["重复句和扩展字符", "🌙𠮷！轻轻的走。\n轻轻的走。", "🌙𠮷！轻轻地走。\n轻轻地走。"],
+]) {
+  test("的地得检查 · " + label, () => {
+    const edits = checkParticles(original);
+    let text = original;
+    for (const { start, end, expected, reason } of edits) {
+      assert.equal(end, start + 1);
+      assert.ok(reason);
+      text = text.slice(0, start) + expected + text.slice(end);
+    }
+    assert.equal(text, corrected);
+    assert.equal(checkParticles(text).length, 0);
+  });
+}
+
+test("不跨标点、换行，不把常见词里的字当成混用", () => {
+  for (const text of [
+    "", "他觉得很开心，我得走了。我的目的地就在这片草地上。",
+    "她记得很清楚，难得有空，舍不得离开。",
+    "他高兴地跳起来。她高兴得跳了起来。开心的笑容，认真的工作态度。",
+    "我说的话，桌上的书。他的确做得好。漂亮的花，轻轻的脚步声。",
+    "他慢慢的，走了。她写的\n很漂亮。轻轻的……", "他们的笑声。他说的故事，他写的好文章。",
+  ]) assert.equal(checkParticles(text).length, 0, text);
+});
+
+test("动作方式和结果皆有可能时不指定唯一改法", () => {
+  const [hit] = checkParticles("她高兴的跳起来。");
+  assert.equal(hit.expected, undefined);
+  assert.match(hit.reason, /地.*得/);
+});

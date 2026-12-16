@@ -165,16 +165,50 @@
     #bar.over {
       background: var(--warn);
     }
-    textarea {
+    .editor { position: relative; }
+    .editor textarea, .underlay {
       display: block;
+      font: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
       padding: 14px 0;
+      font-size: 17px;
+      line-height: 1.95;
+    }
+    .underlay {
+      position: absolute;
+      inset: 0;
+      color: transparent;
+      overflow: hidden;
+      user-select: none;
+    }
+    .underlay mark {
+      color: transparent;
+      background: rgba(232, 137, 64, 0.18);
+      text-decoration: underline wavy var(--warn);
+      text-underline-offset: 0.19em;
+      text-decoration-thickness: 1.4px;
+      border-radius: 3px;
+    }
+    .usage-tip {
+      position: absolute;
+      z-index: 1;
+      pointer-events: none;
+      max-width: min(100%, 24em);
+      padding: 7px 12px;
+      background: var(--ink);
+      color: var(--paper);
+      border-radius: 8px;
+      box-shadow: 0 3px 14px #0002;
+      font-size: 13px;
+    }
+    textarea {
+      position: relative;
       border: 0;
       outline: 0;
       width: 100%;
       height: clamp(300px, 44vh, 560px);
       background: transparent;
-      line-height: 1.95;
-      font-size: 17px;
       resize: vertical;
     }
     textarea::placeholder {
@@ -408,6 +442,8 @@
     }
     .draft textarea {
       height: clamp(134px, 21vh, 300px);
+    }
+    .draft .editor {
       margin-block: 10px;
       border-block: 1px solid var(--line);
     }
@@ -506,7 +542,8 @@
         grid-template-columns: minmax(0, 1fr);
       }
       header { gap: 10px; }
-      .draft textarea { height: 104px; padding: 6px 0; }
+      .draft textarea { height: 104px; }
+      .draft .editor textarea, .draft .underlay { padding: 6px 0; }
       .legend { margin-left: 0; }
       #privacy { display: none; }
     }
@@ -673,6 +710,8 @@
       汉字每个计 1 字，英文单词、数字各按组计，标点不计入练习字数。
       <br />
       句末标点、省略号和换行用于分句。离线统计，不保存正文。
+      <br />
+      波浪线提示“的、地、得”的常见混用，点字查看建议。请结合语境判断。
     </footer>
   </main>
   <script id="counter">
@@ -727,6 +766,124 @@
       }
       add(text.length);
       return { sentences, longest, average: sentences.length ? sum / sentences.length : 0 };
+    }
+
+    // Literal word lists, compiled once. Prefer the longest match at each boundary.
+    function wordPattern(words, side) {
+      const choices = words.trim().split(/\s+/).sort((a, b) => b.length - a.length);
+      const group = "(?:" + choices.join("|") + ")";
+      return new RegExp(side === "left" ? group + "$" : "^" + group, "u");
+    }
+
+    const particleWords = {
+      manner: wordPattern(`
+        小心翼翼 不慌不忙 不紧不慢 轻手轻脚 迫不及待 不由自主 兴高采烈 一声不响
+        不动声色 悄无声息 若有所思 慢悠悠 轻轻 悄悄 偷偷 慢慢 渐渐 静静 默默
+        缓缓 紧紧 重重 狠狠 匆匆 飞快 迅速 快速 缓慢 小心 认真 仔细 用力
+        使劲 轻声 大声 低声 轻快 安静 高兴 开心 快乐 兴奋 伤心 难过 生气
+        愤怒 激动 焦急 着急 温柔 冷冷 急忙 慌忙 微微 淡淡 深深 轻柔 熟练
+        平静 恭敬 耐心 得意 突然 猛然 拼命 努力 不停 不断 拼尽全力 大步 悠闲
+        默然 急急 静悄悄 冷静 自信 热情 细心 轻松 愉快 牢牢 轻巧 悄然 迅疾
+        轻盈 轻轻松松 好好 轻声细语 微笑着 勇敢 坚定 安然 匆忙
+      `, "left"),
+      action: wordPattern(`
+        回过头 转过身 走进 走出 走到 走过 走来 走开 走向 推开 打开 关上 拿起
+        放下 抬起 伸出 回头 转身 点头 摇头 看着 看了 望着 听着 读着 说道
+        问道 喊道 回答 离开 奔跑 学习 工作 敲门 翻开 合上 靠近 坐下 站起
+        站在 说 问 答 喊 叫 唱 哭 笑 看 望 盯 走 跑 跳 冲 爬 飞 游 追
+        退 推 拉 提 抬 摸 拍 敲 抱 握 抓 接 放 拿 伸 转 低 抿 摇 点
+        摆 读 写 听 想 吃 喝 睡 坐 站 等 落 吹 飘 流 响 闭 睁 穿 脱
+        咬 藏 翻 踢 掀 拧 擦 抚 捧 按 观察 检查 练习 解释 打量 扫视 端详
+        注视 呼吸 喘息 叹气 抽泣 笑出声 迈 拍打 挥 叹 喘 叮嘱 捏 叩 进 关
+        起身 站起来 坐在 说话 跳舞 向 往 把 将 从 朝 对
+      `, "right"),
+      noun: wordPattern(`
+        小道士 老道士 师父 徒弟 少年 姑娘 孩子 女孩 男孩 小孩 朋友 同学 老师
+        学生 妈妈 爸爸 哥哥 妹妹 姐姐 弟弟 家人 客人 客栈 屋子 房间 院子
+        房门 木门 门口 窗户 桌子 椅子 筷子 碗筷 油灯 衣服 衣裳 裙子 鞋子
+        帽子 书包 背包 书本 经文 话本 笔记 信封 信纸 名字 眼睛 眼神 目光
+        头发 脸庞 双手 手指 身影 声音 嗓音 笑容 笑声 笑脸 笑意 脚步 动作
+        样子 心情 态度 表情 故事 文章 文字 句子 世界 风景 景色 景象 阳光
+        月光 灯光 天空 星星 云朵 空气 清晨 夜晚 花朵 鲜花 花儿 小花 花园
+        树叶 树木 大树 小猫 小狗 小鸟 猫咪 苹果 生活 日子 东西 问题 事情
+        办法 消息 想法 决定 梦想 小朋友 小姑娘 小男孩 小女孩 孩子们 作业 课本
+        自行车 教室 书桌 衣袖 纸张 鞋带 裙摆 白云 森林 草地 雨滴 歌声 歌曲
+        音乐 背影 新闻 食物 早晨 早饭 书房 装饰 笑靥 道理 人们 人生 老人
+        天气 春天 夏天 秋天 冬天 房子 车子 地方 对话 考试 太阳 月亮 小溪 河水 大海 风光 春风
+      `, "right"),
+      owner: wordPattern(`
+        我们 你们 他们 她们 它们 大家 自己 师父 徒弟 小道士 少年 姑娘 孩子
+        父亲 母亲 朋友 老师 妈妈 爸爸 我 你 他 她 它 您
+      `, "left"),
+      attribute: wordPattern(`
+        美丽 漂亮 好看 可爱 可怜 美好 美妙 美味 幸福 宁静 寂静 温暖 温柔
+        柔软 明亮 明媚 漆黑 乌黑 鲜艳 洁白 雪白 金黄 干净 整齐 高大 巨大
+        宽阔 安静 崭新 破旧 冰冷 清澈 清脆 熟悉 陌生 奇怪 快乐 善良 聪明
+        简单 重要 年轻 红色 黑色 白色 蓝色 绿色 弯弯 小小 大大 长长 圆圆
+        红红 蓝蓝 暖暖 淡淡 喜欢 穿着 拿着 桌上 窗外 门外 屋里 手里 刚才
+        昨天 今天 好吃 好喝 难忘 炎热 寒冷 勤劳 温馨 优秀 细腻 高高 甜甜
+        亮晶晶 慈祥 轻微 欢快 亲爱 伟大 可怕 青色 左边 右边 旁边 门口 门前 桌旁 背后 身后 身上 左侧 右侧 好听
+      `, "left"),
+      verb: wordPattern(`
+        奔跑 学习 工作 表现 收拾 打扫 打扮 打理 照顾 解释 描写 处理 回答
+        完成 过 干 做 写 说 讲 读 念 唱 画 听 笑 哭 跑 跳 走 飞 游 爬
+        睡 吃 喝 坐 站 看 穿 长 想 学 玩 练 打 扫 洗 擦 开 关 抱 握
+        抓 背 记 忘 藏 离 来 去 起 落 吹 下 烧 亮 放 响 退 追 冲 吓 气
+        急 累 疼 痛 冷 热 冻 饿 忙 困 羞 怕 高兴 开心 激动 兴奋 伤心
+        紧张 难过 害怕 感动 做事 考 变 说话 讲述 玩耍
+      `, "left"),
+    };
+
+    // Don't treat every 的/地/得 as a particle. Require evidence on both sides.
+    function particleSuggestion(left, right, char) {
+      const { manner, action, noun, owner, attribute, verb } = particleWords;
+      const head = noun.exec(right)?.[0] ||
+        /^[人书笔家手花猫狗树车心脸门碗鞋信画话梦山水风雨路灯茶饭字包床伞鱼鸟马村店班](?=$|[\s，。！？、；：,.!?…“”在里上下旁前后是有都还很也正被又就和]|已经|突然)/u.exec(right)?.[0];
+      const how = manner.exec(left)?.[0];
+      if (head) {
+        // 得 can also mean “must”, e.g. 我得画画.
+        if (char === "的") return;
+        if (char === "得" && /^(家|花|画|生活|信|想|手|问|决定|考试|照顾)/.test(right)) return;
+        if (owner.test(left) || attribute.test(left) || how || /[买写读吃做穿画说讲送借拿]$/.test(left))
+          return { expected: "的", reason: "这里修饰名词“" + head + "”。" };
+        return;
+      }
+
+      const act = verb.exec(left)?.[0];
+      if (act) {
+        // Either a manner or a result can fit (高兴地跳起来 / 高兴得跳起来).
+        if (/^(高兴|开心|激动|兴奋|伤心|难过|紧张|害怕|气|急|累)$/.test(act) &&
+            /^(跳|哭|笑|叫|喊|跑|拍|跺)(了?起来|出声|个不停|着|出眼泪)/.test(right)) {
+          if (char === "的") return { reason: "写动作方式用“地”，写情绪引起的反应用“得”。" };
+          return;
+        }
+        const result = /^(气喘吁吁|满头大汗|上气不接下气|团团转|不亦乐乎|合不拢嘴|说不出话|直[笑哭跳喘抖哆咳冒流跺咬掉]|站不稳|睡不着|不行|不得了|要命|厉害|清清楚楚|干干净净|明明白白|一清二楚|乱七八糟|一塌糊涂|又[快慢高远好稳准早]又[快慢高远好稳准早]|比[我你他她它]们?还?[快慢高远好稳准早]|脸都红了|直跺脚|手舞足蹈)/u;
+        const degree = /^(?:非常|十分|特别|格外|相当|有点|太|很|真|挺|更|最|多么|那么|这么|多|好|不)?(?:清楚|漂亮|好看|好听|认真|仔细|精彩|出色|开心|高兴|伤心|难过|激动|自在|舒服|香甜|安稳|安静|干净|整齐|流利|流畅|自然|厉害|用力|熟练|顺利|飞快|响亮|清晰|刺眼|快|慢|好|高|低|远|近|早|晚|久|多|少|大|小|香|甜|稳|准|紧|轻|重|深|沉|响|急|对|棒|美|累|饱|红|白)(?=$|[\s，。！？、；：,.!?…“”了得的极啊呀呢嘛吧吗些点还又才就都也而可却比])/u;
+        const extent = result.exec(right)?.[0] || degree.exec(right)?.[0];
+        if (extent) {
+          if (char !== "得")
+            return { expected: "得", reason: "“" + extent + "”补充说明“" + act + "”的程度或结果。" };
+          return;
+        }
+      }
+
+      // Avoid matching a verb inside a noun, e.g. 敲门声, or a possible result.
+      if (!how || char === "地" || !action.test(right)) return;
+      if (/^(哭声|喊声|叫声|说话声|呼吸声|工作态度|学习态度|学习方法|问候|读书声|笑话|想象|追求|等待|眼泪|打开方式|拍打声|低语声|敲门声|喘息声|走廊|走路声|回答[，。！？])/.test(right)) return;
+      if (char === "得" && act && /^(笑|哭|跳|说不|喘|流|拍|站不)/.test(right)) return;
+      return { expected: "地", reason: "“" + how + "”说明动作是怎样做的。" };
+    }
+
+    function checkParticles(text) {
+      const issues = [];
+      for (const match of text.matchAll(/[的地得]/g)) {
+        const start = match.index, end = start + 1;
+        const left = text.slice(Math.max(0, start - 12), start);
+        const right = text.slice(end, end + 14);
+        const suggestion = particleSuggestion(left, right, match[0]);
+        if (suggestion) issues.push({ start, end, ...suggestion });
+      }
+      return issues;
     }
 
     // Walk Myers diagonals by edit distance. Each row stores the furthest
@@ -821,6 +978,92 @@
       analysis,
       totals;
     let longOnly = false;
+
+    // Paint under the native textarea so selection, IME, copy and undo remain native.
+    function addHighlights(input) {
+      const editor = document.createElement("div");
+      const layer = document.createElement("div");
+      const tip = document.createElement("div");
+      editor.className = "editor";
+      layer.className = "underlay";
+      layer.setAttribute("aria-hidden", "true");
+      tip.className = "usage-tip";
+      tip.setAttribute("role", "status");
+      tip.hidden = true;
+      const focused = document.activeElement === input;
+      input.before(editor);
+      editor.append(layer, input, tip);
+      if (focused) input.focus({ preventScroll: true });
+
+      const marks = new Map();
+      let active;
+      function hide() {
+        active = null;
+        tip.hidden = true;
+      }
+      function sync() {
+        layer.scrollTop = input.scrollTop;
+        layer.scrollLeft = input.scrollLeft;
+        hide();
+      }
+      function resize() {
+        layer.style.width = input.clientWidth + "px";
+        sync();
+      }
+      new ResizeObserver(resize).observe(input);
+      input.addEventListener("scroll", sync);
+      input.addEventListener("blur", hide);
+      input.addEventListener("mouseleave", hide);
+      input.addEventListener("keydown", hide);
+
+      function explain(mark) {
+        if (!mark) return hide();
+        if (mark === active) return;
+        active = mark;
+        tip.textContent = mark.dataset.tip;
+        tip.hidden = false;
+        const target = mark.getBoundingClientRect(), area = editor.getBoundingClientRect();
+        const left = target.left - area.left + (target.width - tip.offsetWidth) / 2;
+        tip.style.left = Math.max(0, Math.min(left, area.width - tip.offsetWidth)) + "px";
+        const below = target.bottom + 9;
+        tip.style.top = (below + tip.offsetHeight > window.innerHeight
+          ? target.top - tip.offsetHeight - 8 : below) - area.top + "px";
+      }
+      function point(event) {
+        if (!marks.size || event.buttons || event.isComposing) return hide();
+        const mark = document.elementsFromPoint(event.clientX, event.clientY)
+          .find(node => node.parentNode === layer && node.tagName === "MARK");
+        explain(mark);
+      }
+      input.addEventListener("mousemove", point);
+      input.addEventListener("click", point);
+      input.addEventListener("keyup", event => {
+        if (event.key.startsWith("Arrow") && input.selectionStart === input.selectionEnd)
+          explain(marks.get(input.selectionStart) || marks.get(input.selectionStart - 1));
+      });
+
+      return function highlight(text) {
+        hide();
+        marks.clear();
+        const issues = checkParticles(text);
+        const fragment = document.createDocumentFragment();
+        let cursor = 0;
+        for (const { start, end, expected, reason } of issues) {
+          const mark = document.createElement("mark");
+          mark.textContent = text.slice(start, end);
+          mark.dataset.tip = (expected ? "建议用“" + expected + "”。" : "") + reason;
+          marks.set(start, mark);
+          fragment.append(text.slice(cursor, start), mark);
+          cursor = end;
+        }
+        // A final empty line must occupy space when the textarea scrolls to its end.
+        if (issues.length) fragment.append(text.slice(cursor) + "\u200b");
+        layer.replaceChildren(fragment);
+        resize();
+      };
+    }
+
+    const highlightText = addHighlights(box);
 
     // Measure the target line using the same font, wrapping and usable width.
     // setSelectionRange alone doesn't scroll a textarea consistently across browsers.
@@ -962,6 +1205,7 @@
         all = box.value;
       if (all !== analyzedText) {
         analyzedText = all;
+        highlightText(all);
         totals = countText(all);
         analysis = analyzeSentences(all);
         renderSentences();
@@ -1092,12 +1336,14 @@
       const reset = panel.querySelector(".reset"), load = panel.querySelector(".import");
       const lengths = panel.querySelector(".lengths");
       const draft = { box: input, total: 0 };
+      const highlightDraft = addHighlights(input);
       let saved = "";
       label.textContent = name;
       input.id = label.htmlFor = id;
       input.placeholder = "在这里粘贴" + name + "…";
       function refresh() {
         const text = input.value;
+        highlightDraft(text);
         draft.total = countText(text).practice;
         const { sentences, average, longest } = analyzeSentences(text);
         panel.querySelector(".draft-count").textContent = draft.total + " 字";
