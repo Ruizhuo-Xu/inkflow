@@ -4,7 +4,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"
+    content="default-src 'none';style-src 'unsafe-inline';script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';worker-src 'self' blob:;connect-src 'self'"
   />
   <title>Inkflow · 中文写作工具箱</title>
   <style>
@@ -712,6 +712,7 @@
       句末标点、省略号和换行用于分句。离线统计，不保存正文。
       <br />
       波浪线提示“的、地、得”的常见混用，点字查看建议。请结合语境判断。
+      <span id="nlp">正在加载本机分词…</span>
     </footer>
   </main>
   <script id="counter">
@@ -874,13 +875,78 @@
       return { expected: "地", reason: "“" + how + "”说明动作是怎样做的。" };
     }
 
-    function checkParticles(text) {
+    // Match a complete phrase, never across a space, quote or other boundary.
+    function taggedSuggestion(tokens, i, fallback) {
+      const prev = tokens[i - 1], current = tokens[i], next = tokens[i + 1];
+      if (prev?.end !== current.start || next?.start !== current.end) return fallback;
+      const after = tokens[i + 2]?.start === next.end ? tokens[i + 2] : null;
+      const char = current.word;
+      // Preserve explicit lexical rules, including two possible readings of a phrase.
+      // Avoid treating the first syllable of a noun as an action, e.g. 追 in 追随者.
+      if (fallback) {
+        if (fallback.expected === "地" && char === "的" && next.pos === "n" && next.word.length > 1)
+          return;
+        return fallback;
+      }
+
+      const descriptive = /^(a|ad|z)$/.test(prev.pos);
+      const manner = descriptive || prev.pos === "d";
+      const noun = /^(n|ns|nz|nt)$/.test(next.pos);
+      if (char === "地" && descriptive && noun && next.word.length > 1) {
+        return { expected: "的", reason: "“" + prev.word + "”修饰名词“" + next.word + "”。" };
+      }
+
+      // Require some evidence that the second word is functioning as a verb.
+      // A following noun or a nominalized phrase can change the reading.
+      if (char === "的" && manner && next.pos === "v" &&
+          !/^(好|很|最|不|没|更|太|很快|太快|非常|十分|真|特别|都|还|也|才|刚|正|就|唯一|所有)$/.test(prev.word) &&
+          !/^(研究|工作|学习|回答|等待|追求|努力|表现|生活|笑|呼吸|开始|结束|决定|变化|行动|发现|选择|看法|希望)$/.test(next.word)) {
+        const clearAction = after && (/^(了|着|过|向|到|进|出|开|起|下|上|回|去|来|起来|进屋|离开|道)$/.test(after.word)
+          || /^(ul|uz|ug|r)$/.test(after.pos));
+        if (clearAction || (!after && prev.pos === "d" && prev.word.length > 1))
+          return { expected: "地", reason: "如果“" + prev.word + "”说明怎样“" + next.word + "”，这里用“地”。" };
+      }
+
+      if (char !== "得" && prev.pos === "v" && /^(很|太|特别|十分|挺|格外|非常|相当|比较|更加)$/.test(next.word)
+          && after?.pos === "a" && after.end !== tokens[i + 3]?.start) {
+        return { expected: "得", reason: "“" + next.word + after.word + "”说明“" + prev.word + "”的程度。" };
+      }
+    }
+
+    function selectionTags(tokens, start, end) {
+      if (end <= start || end - start > 16) return "";
+      const labels = {
+        n: "名词", nr: "名词", ns: "名词", nt: "机构名", nz: "专名", t: "时间词", s: "处所词",
+        f: "方位词", v: "动词", vn: "名动兼类", vd: "副动词", a: "形容词", ad: "副形词", an: "名形词",
+        z: "状态词", d: "副词", b: "区别词", c: "连词", p: "介词", r: "代词", m: "数词",
+        q: "量词", u: "助词", y: "语气词", i: "成语", l: "习用语", o: "拟声词", e: "叹词",
+      };
+      const words = [];
+      for (const token of tokens) {
+        if (token.start >= end || words.length > 5) break;
+        if (token.start >= start && token.end <= end) words.push(token);
+      }
+      if (!words.length || words.length > 5 || words[0].start !== start || words.at(-1).end !== end) return "";
+      return words.map(({ word, pos }) => {
+        const label = labels[pos] || (pos.startsWith("u") ? "助词" : "未定");
+        return word + "（" + label + "）";
+      }).join(" ");
+    }
+
+    function checkParticles(text, tokens = []) {
+      let tokenIndex = 0;
       const issues = [];
       for (const match of text.matchAll(/[的地得]/g)) {
         const start = match.index, end = start + 1;
         const left = text.slice(Math.max(0, start - 12), start);
         const right = text.slice(end, end + 14);
-        const suggestion = particleSuggestion(left, right, match[0]);
+        let suggestion = particleSuggestion(left, right, match[0]);
+        while (tokenIndex < tokens.length && tokens[tokenIndex].end <= start) tokenIndex++;
+        const token = tokens[tokenIndex];
+        if (token?.start === start && token.end === end)
+          suggestion = taggedSuggestion(tokens, tokenIndex, suggestion);
+        else if (token && token.start <= start && /^(觉得|舍得|目的地|的确|记得|不得|土地|得到|获得|地上|地下|地方|地图|得意)$/.test(token.word))
+          suggestion = undefined;
         if (suggestion) issues.push({ start, end, ...suggestion });
       }
       return issues;
@@ -979,6 +1045,40 @@
       totals;
     let longOnly = false;
 
+    // Run one shared segmenter outside the UI thread. Only the latest result for
+    // an editor is valid, even if both comparison panes are being edited.
+    if (location.protocol === "https:" && "serviceWorker" in navigator)
+      navigator.serviceWorker.register("./sw.js").catch(() => { /* Private browsing can disable caching. */ });
+
+    const clients = new Map();
+    let segmenter, ready = false, mainTokens = [];
+    function ruleOnly() {
+      ready = false;
+      segmenter?.terminate();
+      for (const client of clients.values()) client.reset();
+      mainTokens = [];
+      el("nlp").textContent = "当前使用基础规则，中文分词未加载。";
+    }
+    function createSegmenter() {
+      return new Worker("./worker.mjs", { type: "module" });
+    }
+    try {
+      segmenter = createSegmenter();
+      segmenter.onerror = ruleOnly;
+      segmenter.onmessage = ({ data }) => {
+        if (data.failed) return ruleOnly();
+        if (data.ready) {
+          ready = true;
+          el("nlp").textContent = "本机分词已启用，选中短语可看参考词性。";
+          for (const client of clients.values()) client.request();
+          return;
+        }
+        clients.get(data.id)?.receive(data);
+      };
+    } catch {
+      ruleOnly();
+    }
+
     // Paint under the native textarea so selection, IME, copy and undo remain native.
     function addHighlights(input) {
       const editor = document.createElement("div");
@@ -1042,10 +1142,10 @@
           explain(marks.get(input.selectionStart) || marks.get(input.selectionStart - 1));
       });
 
-      return function highlight(text) {
+      function paint(text, tokens) {
         hide();
         marks.clear();
-        const issues = checkParticles(text);
+        const issues = checkParticles(text, tokens);
         const fragment = document.createDocumentFragment();
         let cursor = 0;
         for (const { start, end, expected, reason } of issues) {
@@ -1060,7 +1160,46 @@
         if (issues.length) fragment.append(text.slice(cursor) + "\u200b");
         layer.replaceChildren(fragment);
         resize();
+      }
+
+      let version = 0, timer, previous;
+      function request() {
+        clearTimeout(timer);
+        if (!ready || !input.value) return;
+        timer = setTimeout(() => {
+          if (ready) segmenter.postMessage({ id: input.id, version, text: input.value });
+        }, 140);
+      }
+      clients.set(input.id, {
+        request,
+        reset() {
+          clearTimeout(timer);
+          paint(input.value, []);
+        },
+        receive(data) {
+          if (version !== data.version || previous !== input.value || !ready) return;
+          if (input === box) {
+            mainTokens = data.tokens;
+            updateHint();
+          }
+          paint(previous, data.tokens);
+        },
+      });
+      return function highlight(text) {
+        if (previous === text) return;
+        previous = text;
+        version++;
+        if (input === box) mainTokens = [];
+        paint(text, []);
+        request();
       };
+    }
+
+    function updateHint() {
+      const { selectionStart: start, selectionEnd: end } = box;
+      const tags = selectionTags(mainTokens, start, end);
+      el("hint").textContent = start === end ? "选中一段，可单独统计" :
+        "全文共 " + totals.practice + " 字" + (tags ? " · " + tags : "");
     }
 
     const highlightText = addHighlights(box);
@@ -1216,7 +1355,7 @@
       el("total").textContent = c.practice;
       el("han").textContent = c.han;
       el("visible").textContent = c.visible;
-      el("hint").textContent = sel ? "全文共 " + totals.practice + " 字" : "选中一段，可单独统计";
+      updateHint();
       const valid = Number.isSafeInteger(max) && max > 0,
         delta = max - totals.practice;
       el("status").textContent = !valid
@@ -1336,10 +1475,10 @@
       const reset = panel.querySelector(".reset"), load = panel.querySelector(".import");
       const lengths = panel.querySelector(".lengths");
       const draft = { box: input, total: 0 };
-      const highlightDraft = addHighlights(input);
       let saved = "";
       label.textContent = name;
       input.id = label.htmlFor = id;
+      const highlightDraft = addHighlights(input);
       input.placeholder = "在这里粘贴" + name + "…";
       function refresh() {
         const text = input.value;

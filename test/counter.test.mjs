@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const page = readFileSync(new URL("../docs/index.html", import.meta.url), "utf8");
 const source = page.match(/<script id="counter">([\s\S]*?)<\/script>/);
 assert.ok(source, "页面中缺少计数函数");
 const countText = runInNewContext(source[1] + "\ncountText");
