@@ -64,3 +64,45 @@ test("双击版内嵌模块无需请求网络也能分词", async () => {
     globalThis.self = saved;
   }
 });
+
+const { checkMeasures, checkUsage } = runInNewContext(core + "\n({checkMeasures, checkUsage})");
+
+test("量词提示覆盖不同数字写法，只标量词，不影响原文位置", () => {
+  const text = "🪭桌上有两幅碗筷。\n墙上挂着十２ 副 山水画，２颗柳树，几棵星星。那只骏马跑了。";
+  const issues = checkMeasures(text);
+  assert.deepEqual(Array.from(issues, x => text.slice(x.start, x.end)), ["幅", "副", "颗", "棵", "只"]);
+  assert.deepEqual(Array.from(issues, x => x.expected), ["副", "幅", "棵", "颗", "匹"]);
+  assert.match(issues[0].reason, /两副碗筷/);
+  assert.match(issues[1].reason, /十２幅山水画/);
+});
+
+test("多种合法搭配、长词和跨句片段保持原样", () => {
+  const text = "两副碗筷，一双筷子，一根筷子，一双手套，一副手套，一枝笔，一支笔，一只笔筒，一只马蜂，一张信纸，一副画家派头。一幅\n碗筷。";
+  assert.equal(checkMeasures(text).length, 0);
+  assert.equal(checkMeasures("一幅画，一副眼镜，一撮葱花。").length, 0);
+  assert.equal(checkMeasures("一".repeat(50000)).length, 0);
+});
+
+test("常用器物、车马和书信的易混搭配", () => {
+  const input = "一幅眼镜，一副地图，一坐山，一匹马车，一张宝剑，一只毛笔，一张家书，一本车票，一幅筷子，一张油灯。";
+  assert.equal(checkMeasures(input).map(x => x.expected).join(""), "副幅座辆把支封张双盏");
+});
+
+test("分词前后，两类提示都按书写顺序出现，手动修改后消失", () => {
+  const text = "两幅碗筷。她轻轻的走来，又放下一幅碗筷。";
+  for (const tokens of [[], segment(text, tag)]) {
+    const issues = checkUsage(text, tokens);
+    assert.equal(issues.map(x => x.expected).join(""), "副地副");
+    let corrected = text;
+    for (const issue of issues)
+      corrected = corrected.slice(0, issue.start) + issue.expected + corrected.slice(issue.end);
+    assert.equal(checkUsage(corrected, segment(corrected, tag)).length, 0);
+  }
+});
+
+test("选中副、幅、撮能看到参考量词词性", () => {
+  for (const text of ["两副碗筷", "一幅画", "一撮葱花"]) {
+    assert.equal(selectionTags(segment(text, tag), 1, 2), text[1] + "（量词）");
+  }
+  assert.equal(selectionTags(segment("一小撮葱花", tag), 0, 3), "一小撮（数量词）");
+});

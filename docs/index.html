@@ -711,7 +711,7 @@
       <br />
       句末标点、省略号和换行用于分句。离线统计，不保存正文。
       <br />
-      波浪线提示“的、地、得”的常见混用，点字查看建议。请结合语境判断。
+      波浪线提示“的、地、得”和量词的常见误用，点字查看建议。请结合语境判断。
       <span id="nlp">正在加载本机分词…</span>
     </footer>
   </main>
@@ -913,13 +913,76 @@
       }
     }
 
+    // List specific confusions rather than enforcing one classifier per noun.
+    // For example, 一支笔 and 一枝笔 are both possible.
+    const measureRules = [
+      ["幅", "副", /^(碗筷|餐具|眼镜|墨镜|手套|耳环|耳机|扑克牌|象棋|围棋|麻将牌)/,
+        "成套或成对的器物常用“副”。"],
+      ["副", "幅", /^(山水画|水墨画|水彩画|油画|国画|壁画|画像|肖像画|字画|地图|画卷|画作|画)/,
+        "画作、地图等平面作品常用“幅”。"],
+      ["颗", "棵", /^(小树苗|树苗|树木|松树|柳树|桃树|枣树|大树|小树|古树|果树|白菜|青菜|小草|树)/,
+        "按整株数树木、蔬菜，常用“棵”。"],
+      ["棵", "颗", /^(星星|星辰|流星|恒星|行星|珍珠|珠子|石子|石头|纽扣|牙齿|糖果|子弹|种子|葡萄|星|心)/,
+        "表示颗粒状的东西、星体或心时常用“颗”。"],
+      ["坐", "座", /^(小山|高山|大山|山峰|山头|大桥|石桥|木桥|城池|城市|村庄|庙宇|寺庙|宅院|大楼|山|桥|庙|城)/,
+        "数山、桥或建筑物时用“座”。"],
+      ["只匹", "辆", /^(汽车|马车|牛车|轿车|自行车|卡车|货车|小车)/,
+        "数车辆时常用“辆”。"],
+      ["只辆", "匹", /^(骏马|白马|黑马|战马|快马|马)/,
+        "数马时常用“匹”。"],
+      ["张", "把", /^(长剑|宝剑|菜刀|剪刀|匕首|钥匙)/,
+        "有柄、可握持的器物常用“把”。"],
+      ["只", "支", /^(铅笔|钢笔|毛笔|圆珠笔|中性笔|笔)/,
+        "数笔常用“支”，也可用“枝”。"],
+      ["张", "封", /^(家书|书信|来信|回信|信)/,
+        "按整封信计用“封”，按纸张计可以说“一张信纸”。"],
+      ["幅", "双", /^(筷子|靴子|鞋子|布鞋|袜子)/,
+        "数成对的筷子或鞋袜时常用“双”。"],
+      ["张本匹", "盏", /^(油灯|台灯|煤油灯)/,
+        "数灯具时常用“盏”。"],
+      ["幅副", "撮", /^(葱花|细盐)/,
+        "形容几根手指能捏起的一点儿，可以用“撮”。"],
+      ["本", "张", /^(车票|门票)/,
+        "按单张计时用“张”。"],
+    ];
+
+    function checkMeasures(text) {
+      const issues = [];
+      // Anchor to a number or demonstrative. Keep absolute UTF-16 offsets
+      // even when an editor inserts a space between a number and a unit.
+      const pattern = /(?:[0-9０-９零〇一二两三四五六七八九十百千万亿几]{1,12}|[每这那数])[ \t　]*([幅副颗棵坐只匹辆张本])/gu;
+      for (const match of text.matchAll(pattern)) {
+        const char = match[1], end = match.index + match[0].length;
+        const tail = text.slice(end, end + 20).replace(/^[ \t　]+/, "");
+        for (const [confused, expected, noun, detail] of measureRules) {
+          if (!confused.includes(char)) continue;
+          const head = noun.exec(tail)?.[0];
+          if (!head) continue;
+          // A short noun may be the prefix of a different noun (画家、信纸、
+          // 马蜂、笔筒、树种). Prefer missing an issue over marking the wrong word.
+          const rest = tail.slice(head.length);
+          if (/^[\p{Script=Han}]/u.test(rest) &&
+              !/^(?:放在|摆在|挂在|搁在|落在|躺在|立在|停在|驶|跑|飞|站在|坐在|朝|从|向|正|已|还|却|就|也|都|很|被|让|和|与|又|才|是|有|没|在|看起来|亮|掉|不见|送给|递给|给了|便)/.test(rest)) continue;
+          issues.push({ start: end - 1, end, expected, reason: "例如“" + match[0].slice(0, -1).trim() + expected + head + "”。" + detail });
+          break;
+        }
+      }
+      return issues;
+    }
+
+    function checkUsage(text, tokens = []) {
+      const issues = checkParticles(text, tokens);
+      const measures = checkMeasures(text);
+      return measures.length ? issues.concat(measures).sort((a, b) => a.start - b.start) : issues;
+    }
+
     function selectionTags(tokens, start, end) {
       if (end <= start || end - start > 16) return "";
       const labels = {
         n: "名词", nr: "名词", ns: "名词", nt: "机构名", nz: "专名", t: "时间词", s: "处所词",
         f: "方位词", v: "动词", vn: "名动兼类", vd: "副动词", a: "形容词", ad: "副形词", an: "名形词",
         z: "状态词", d: "副词", b: "区别词", c: "连词", p: "介词", r: "代词", m: "数词",
-        q: "量词", u: "助词", y: "语气词", i: "成语", l: "习用语", o: "拟声词", e: "叹词",
+        q: "量词", mq: "数量词", u: "助词", y: "语气词", i: "成语", l: "习用语", o: "拟声词", e: "叹词",
       };
       const words = [];
       for (const token of tokens) {
@@ -1145,7 +1208,7 @@
       function paint(text, tokens) {
         hide();
         marks.clear();
-        const issues = checkParticles(text, tokens);
+        const issues = checkUsage(text, tokens);
         const fragment = document.createDocumentFragment();
         let cursor = 0;
         for (const { start, end, expected, reason } of issues) {
