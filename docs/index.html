@@ -150,11 +150,21 @@
       color: var(--warn);
     }
     .track {
+      position: relative;
       height: 5px;
       background: var(--line);
       overflow: hidden;
       border-radius: 4px;
       margin: 20px 0 10px;
+    }
+    #minimumMark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      transform: translateX(-50%);
+      background: var(--ink);
+      box-shadow: 0 0 0 1px var(--paper);
     }
     #bar {
       display: block;
@@ -417,6 +427,18 @@
     #limitBox, #privacy {
       margin-left: auto;
     }
+    #limitBox {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    #limitBox input {
+      width: 76px;
+      margin: 0;
+      color: var(--ink);
+    }
     header {
       justify-content: flex-start;
       gap: 16px;
@@ -548,9 +570,11 @@
       #privacy { display: none; }
     }
     @media (max-width: 540px) {
-      header h1 { width: 100%; }
+      header { justify-content: space-between; }
+      header h1 { font-size: 19px; gap: 6px; }
       .switcher button { padding: 5px 9px; font-size: 13px; }
-      #limit { width: 60px; margin: 0; }
+      #limitBox { width: 100%; margin-left: 0; }
+      #limitBox input { flex: 1; min-width: 0; }
     }
   </style>
   <main>
@@ -578,19 +602,15 @@
         <button id="compare" aria-pressed="false" aria-controls="comparison">版本对比</button>
       </div>
       <small id="privacy" hidden>仅在本机对比，关闭页面后不保留稿件</small>
-      <label id="limitBox">
-        字数上限
-        <input
-          id="limit"
-          type="number"
-          min="1"
-          step="1"
-          value="150"
-          placeholder="不限"
-          aria-label="字数上限，清空则不限"
-        />
+      <div id="limitBox" role="group" aria-label="字数范围">
+        字数范围
+        <input id="minimum" type="number" inputmode="numeric" min="1" placeholder="下限"
+          aria-label="字数下限" title="字数下限，留空则不限" />
+        <span aria-hidden="true">～</span>
+        <input id="limit" type="number" inputmode="numeric" min="1" value="150" placeholder="上限"
+          aria-label="字数上限" title="字数上限，留空则不限" />
         字
-      </label>
+      </div>
     </header>
     <div id="workspace" class="workspace">
       <section aria-label="字数统计">
@@ -610,8 +630,8 @@
             </div>
           </aside>
         </div>
-        <div class="track"><i id="bar"></i></div>
-        <div id="status"></div>
+        <div class="track" aria-hidden="true"><i id="bar"></i><i id="minimumMark" hidden></i></div>
+        <div id="status" role="status"></div>
         <textarea
           id="text"
           aria-label="练习正文"
@@ -737,6 +757,24 @@
       }
       var groups = text.match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*|[0-9]+(?:[.,][0-9]+)*/g) || [];
       return { han: han, practice: han + groups.length, visible: visible };
+    }
+
+    function wordGoal(count, min, max) {
+      // Only a blank field has a null bound. Invalid number input is NaN.
+      if ([min, max].some(n => n !== null && (!Number.isSafeInteger(n) || n < 1)))
+        return { message: "字数请填正整数，或留空", invalid: true, progress: 0 };
+      if (min !== null && max !== null && min > max)
+        return { message: "下限不能高于上限", invalid: true, progress: 0 };
+      const target = max ?? min;
+      if (target === null) return { message: "不限字数", progress: 0 };
+
+      const progress = Math.min(100, count / target * 100);
+      if (min !== null && count < min)
+        return { message: "还差 " + (min - count) + " 字", progress };
+      if (max === null) return { message: "已达标", progress };
+      if (count > max) return { message: "超出 " + (count - max) + " 字", over: true, progress };
+      const remaining = count === max ? "正好达到上限" : "还可写 " + (max - count) + " 字";
+      return { message: (min === null ? "" : "已达标 · ") + remaining, progress };
     }
 
     function analyzeSentences(text) {
@@ -1098,6 +1136,7 @@
   <script>
     const el = (id) => document.getElementById(id),
       box = el("text"),
+      minimum = el("minimum"),
       limit = el("limit");
     const list = el("sentences"),
       threshold = el("threshold"),
@@ -1400,6 +1439,21 @@
       longOnly = !longOnly;
       renderSentences();
     };
+    function readBound(input) {
+      return input.value === "" && !input.validity.badInput ? null : input.valueAsNumber;
+    }
+    function updateGoal(selected) {
+      const min = readBound(minimum), max = readBound(limit);
+      const goal = wordGoal(totals.practice, min, max);
+      const prefix = selected && !goal.invalid && (min !== null || max !== null) ? "全文 · " : "";
+      const status = el("status"), bar = el("bar"), mark = el("minimumMark");
+      if (status.textContent !== prefix + goal.message) status.textContent = prefix + goal.message;
+      status.classList.toggle("over", Boolean(goal.over || goal.invalid));
+      bar.classList.toggle("over", Boolean(goal.over));
+      bar.style.width = goal.progress + "%";
+      mark.hidden = min === null || max === null || min >= max || Boolean(goal.invalid);
+      if (!mark.hidden) mark.style.left = min / max * 100 + "%";
+    }
     function update() {
       const a = box.selectionStart,
         b = box.selectionEnd,
@@ -1412,25 +1466,13 @@
         analysis = analyzeSentences(all);
         renderSentences();
       } else markSelection();
-      const c = sel ? countText(all.slice(a, b)) : totals,
-        max = limit.valueAsNumber;
+      const c = sel ? countText(all.slice(a, b)) : totals;
       el("mode").textContent = sel ? "选中字数" : "练习字数";
       el("total").textContent = c.practice;
       el("han").textContent = c.han;
       el("visible").textContent = c.visible;
       updateHint();
-      const valid = Number.isSafeInteger(max) && max > 0,
-        delta = max - totals.practice;
-      el("status").textContent = !valid
-        ? "不限字数"
-        : delta === 0
-          ? "正好达到上限"
-          : delta > 0
-            ? "还可写 " + delta + " 字"
-            : "超出 " + -delta + " 字";
-      if (sel && valid) el("status").textContent = "全文 · " + el("status").textContent;
-      el("bar").style.width = (valid ? Math.min(100, (totals.practice / max) * 100) : 0) + "%";
-      for (const k of ["bar", "status"]) el(k).classList.toggle("over", valid && delta < 0);
+      updateGoal(sel);
       el("all").disabled = !all;
       el("clear").disabled = !all && !backup;
       el("clear").textContent = backup ? "撤销清空" : "清空";
@@ -1439,7 +1481,7 @@
       backup = null;
       update();
     };
-    limit.oninput = update;
+    minimum.oninput = limit.oninput = update;
     box.onselect = update;
     document.addEventListener("selectionchange", () => {
       if (!el("workspace").hidden) update();

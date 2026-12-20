@@ -23,6 +23,40 @@ for (const [title, text, practice, han, visible] of [
   });
 }
 
+const wordGoal = runInNewContext(source[1] + "\nwordGoal");
+test("字数范围含上下限，进度按上限计算", () => {
+  const goal = count => wordGoal(count, 80, 130);
+  assert.equal(goal(59).message, "还差 21 字");
+  assert.equal(goal(80).message, "已达标 · 还可写 50 字");
+  assert.equal(goal(95).message, "已达标 · 还可写 35 字");
+  assert.equal(goal(130).message, "已达标 · 正好达到上限");
+  assert.equal(goal(135).message, "超出 5 字");
+  assert.equal(goal(135).over, true);
+  assert.equal(goal(135).progress, 100);
+  assert.equal(goal(65).progress, 50);
+  assert.match(wordGoal(80, 80, 80).message, /已达标/);
+});
+
+test("只设下限、只设上限和不限字数", () => {
+  assert.equal(wordGoal(40, 80, null).progress, 50);
+  assert.equal(wordGoal(0, 80, null).message, "还差 80 字");
+  assert.equal(wordGoal(200, 80, null).message, "已达标");
+  assert.equal(wordGoal(200, 80, null).progress, 100);
+  assert.equal(wordGoal(0, null, 150).message, "还可写 150 字");
+  assert.equal(wordGoal(150, null, 150).message, "正好达到上限");
+  assert.equal(wordGoal(155, null, 150).message, "超出 5 字");
+  assert.equal(wordGoal(200, null, null).message, "不限字数");
+  assert.equal(wordGoal(200, null, null).progress, 0);
+});
+
+test("范围颠倒、非正整数或输入未完成时不误报达标", () => {
+  assert.equal(wordGoal(90, 130, 80).message, "下限不能高于上限");
+  for (const bound of [0, -1, 2.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(wordGoal(90, bound, 130).invalid, true);
+    assert.equal(wordGoal(90, 80, bound).invalid, true);
+  }
+});
+
 const analyzeSentences = runInNewContext(source[1] + "\nanalyzeSentences");
 function parts(text) {
   return Array.from(analyzeSentences(text).sentences, ({ start, end }) => text.slice(start, end));
