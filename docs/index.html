@@ -439,6 +439,49 @@
       margin: 0;
       color: var(--ink);
     }
+    .timer {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    #elapsed {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0 6px;
+      font-weight: 550;
+    }
+    #elapsed::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      background: var(--line);
+      border-radius: 50%;
+    }
+    .running #elapsed::before { background: var(--green); }
+    .timer button { font-size: 13px; padding: 6px 9px; }
+    #timerToggle { min-width: 5.4em; }
+    #timerReset { background: transparent; color: var(--dim); }
+    #copyNotice {
+      position: fixed;
+      z-index: 5;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 90vw;
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-size: 14px;
+      background: var(--ink);
+      color: var(--paper);
+      pointer-events: none;
+    }
+    #copyNotice:empty { padding: 0; }
     header {
       justify-content: flex-start;
       gap: 16px;
@@ -559,22 +602,30 @@
       text-decoration: none;
       font-weight: 600;
     }
+    @media (max-width: 925px) {
+      header {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+      }
+      header .switcher { justify-self: end; }
+      .timer { justify-self: start; }
+      #privacy { display: none; }
+    }
     @media (max-width: 740px) {
       .drafts {
         grid-template-columns: minmax(0, 1fr);
       }
-      header { gap: 10px; }
       .draft textarea { height: 104px; }
       .draft .editor textarea, .draft .underlay { padding: 6px 0; }
       .legend { margin-left: 0; }
-      #privacy { display: none; }
     }
-    @media (max-width: 540px) {
-      header { justify-content: space-between; }
+    @media (max-width: 565px) {
       header h1 { font-size: 19px; gap: 6px; }
       .switcher button { padding: 5px 9px; font-size: 13px; }
-      #limitBox { width: 100%; margin-left: 0; }
+      .timer, #limitBox { grid-column: 1 / -1; width: 100%; margin-left: 0; }
       #limitBox input { flex: 1; min-width: 0; }
+      #elapsed { margin-right: auto; }
     }
   </style>
   <main>
@@ -600,6 +651,11 @@
       <div class="switcher" role="group" aria-label="写作工具">
         <button id="single" aria-pressed="true" aria-controls="workspace">字数与句长</button>
         <button id="compare" aria-pressed="false" aria-controls="comparison">版本对比</button>
+      </div>
+      <div class="timer" role="group" aria-label="写作计时">
+        <span id="elapsed" role="timer" aria-label="写作时长">00:00:00</span>
+        <button id="timerToggle">开始计时</button>
+        <button id="timerReset" title="计时归零，保留稿件" disabled>归零</button>
       </div>
       <small id="privacy" hidden>仅在本机对比，关闭页面后不保留稿件</small>
       <div id="limitBox" role="group" aria-label="字数范围">
@@ -644,6 +700,7 @@
           <div class="hint" id="hint">选中一段，可单独统计</div>
           <div class="tools" style="margin: 0">
             <button id="all">全选</button>
+            <button id="copy" title="复制全文">复制全文</button>
             <button id="clear">清空</button>
           </div>
         </div>
@@ -696,6 +753,7 @@
             <h2><label></label></h2>
             <div class="tools">
               <button class="import">从正文载入</button>
+              <button class="copy">复制</button>
               <button class="reset">清空</button>
             </div>
           </div>
@@ -726,6 +784,7 @@
         <small id="coarse" hidden>改动范围较大，未对齐的部分已合并显示。</small>
       </section>
     </div>
+    <div id="copyNotice" role="status"></div>
     <footer>
       汉字每个计 1 字，英文单词、数字各按组计，标点不计入练习字数。
       <br />
@@ -1133,6 +1192,76 @@
       return { parts, coarse: runs === null };
     }
   </script>
+  <script id="writingTools">
+    function formatDuration(ms) {
+      const seconds = Math.floor(ms / 1000);
+      return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+        .map(n => String(n).padStart(2, "0")).join(":");
+    }
+
+    function writingTimer() {
+      // Only timestamps and elapsed milliseconds live in this tab's session.
+      const key = "inkflow.timer.v1";
+      let accumulated = 0, started = null;
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(key));
+        if (saved && Number.isSafeInteger(saved.accumulated) && saved.accumulated >= 0 &&
+            (saved.started === null || (Number.isSafeInteger(saved.started) && saved.started > 0))) {
+          accumulated = saved.accumulated;
+          started = saved.started;
+        }
+      } catch { /* Storage can be unavailable in local files or private browsing. */ }
+
+      function save() {
+        try {
+          if (started === null && !accumulated) sessionStorage.removeItem(key);
+          else sessionStorage.setItem(key, JSON.stringify({ accumulated, started }));
+        } catch { /* The stopwatch still works in memory. */ }
+      }
+      // Background tabs can skip ticks, so the interval only redraws the display.
+      function elapsed(now = Date.now()) {
+        return accumulated + (started === null ? 0 : Math.max(0, now - started));
+      }
+      return {
+        elapsed,
+        get running() { return started !== null; },
+        toggle(now = Date.now()) {
+          if (started === null) started = now;
+          else {
+            accumulated = elapsed(now);
+            started = null;
+          }
+          save();
+        },
+        reset() {
+          accumulated = 0;
+          started = null;
+          save();
+        }
+      };
+    }
+
+    async function copyEditor(input) {
+      const text = input.value;
+      if (!text) return false;
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Some browsers only allow a native copy of selected text.
+        if (input.value !== text || !input.getClientRects().length) return false;
+        const { selectionStart, selectionEnd, selectionDirection, scrollTop } = input;
+        input.focus({ preventScroll: true });
+        input.select();
+        try {
+          if (!document.execCommand("copy")) return false;
+        } catch { return false; }
+        input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+        input.scrollTop = scrollTop;
+        return true;
+      }
+    }
+  </script>
   <script>
     const el = (id) => document.getElementById(id),
       box = el("text"),
@@ -1146,6 +1275,52 @@
       analysis,
       totals;
     let longOnly = false;
+
+    function setupTimer() {
+      const timer = writingTimer(), display = el("elapsed");
+      const toggle = el("timerToggle"), reset = el("timerReset");
+      let interval;
+      function tick() {
+        const text = formatDuration(timer.elapsed());
+        if (display.textContent !== text) display.textContent = text;
+      }
+      function render() {
+        clearInterval(interval);
+        if (timer.running) interval = setInterval(tick, 250);
+        tick();
+        display.parentElement.classList.toggle("running", timer.running);
+        toggle.textContent = timer.running ? "暂停" : timer.elapsed() ? "继续" : "开始计时";
+        reset.disabled = !timer.running && !timer.elapsed();
+      }
+      // Let a mouse click start the clock without taking the caret out of the draft.
+      toggle.onmousedown = event => {
+        if (event.button === 0 && document.activeElement.tagName === "TEXTAREA") event.preventDefault();
+      };
+      toggle.onclick = () => {
+        timer.toggle();
+        render();
+      };
+      reset.onclick = () => {
+        if (!confirm("将写作计时归零？稿件会保留。")) return;
+        timer.reset();
+        render();
+      };
+      document.addEventListener("visibilitychange", tick);
+      render();
+    }
+    setupTimer();
+
+    let noticeTimeout;
+    function attachCopy(button, input, name) {
+      button.onclick = async () => {
+        const copied = await copyEditor(input);
+        const notice = el("copyNotice");
+        clearTimeout(noticeTimeout);
+        notice.textContent = copied ? "已复制" + name : "未能自动复制，请选中文字后使用系统复制功能";
+        noticeTimeout = setTimeout(() => { notice.textContent = ""; }, copied ? 1800 : 4500);
+      };
+    }
+    attachCopy(el("copy"), box, "全文");
 
     // Run one shared segmenter outside the UI thread. Only the latest result for
     // an editor is valid, even if both comparison panes are being edited.
@@ -1474,6 +1649,7 @@
       updateHint();
       updateGoal(sel);
       el("all").disabled = !all;
+      el("copy").disabled = !all;
       el("clear").disabled = !all && !backup;
       el("clear").textContent = backup ? "撤销清空" : "清空";
     }
@@ -1578,6 +1754,10 @@
       el("comparison").querySelector(".drafts").append(panel);
       const input = panel.querySelector("textarea"), label = panel.querySelector("label");
       const reset = panel.querySelector(".reset"), load = panel.querySelector(".import");
+      const copy = panel.querySelector(".copy");
+      copy.setAttribute("aria-label", "复制" + name);
+      copy.title = "复制" + name + "全文";
+      attachCopy(copy, input, name);
       const lengths = panel.querySelector(".lengths");
       const draft = { box: input, total: 0 };
       let saved = "";
@@ -1594,6 +1774,7 @@
         panel.querySelector(".stats").textContent =
           sentences.length + " 句 · 平均 " + average.toFixed(1) + " 字 · 最长 " + longest + " 字";
         load.hidden = !!text || !box.value;
+        copy.disabled = !text;
         reset.disabled = !text && !saved;
         reset.textContent = saved ? "撤销清空" : "清空";
         const hint = document.createElement("small");
